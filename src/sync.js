@@ -112,6 +112,7 @@ function brouillard(liste, D) {
     .fillColor("#000000").fillOpacity(1).strokeWidth(0).layer("FOG").locked(true).name("Brouillard " + (z.id || "")).metadata(meta("brouillard", z.id)).build());
 }
 
+const TMT = "https://raw.githubusercontent.com/IsThisMyRealName/too-many-tokens-dnd/8c791a0e75f1a254aea2ee8f7eaaf0515d693138/";
 const INITIATIVE = "rodeo.owlbear.initiative-tracker/metadata";
 const ANNEAU = "rodeo.owlbear.colored-rings/metadata";
 const METEO = "rodeo.owlbear.weather/weather";
@@ -121,7 +122,9 @@ const ETATS = { bleu: "#1a6aff", orange: "#ff7433", rouge: "#ff4d4d", jaune: "#f
 function pion(p, D, sorte) {
   const c = posPion(p); if (!c) return [];
   const centre = { x: (c.x + 0.5) * D, y: (c.y + 0.5) * D }, id = p.id || p.nom, k = p.taille || 1;
-  const img = p.image && catalogue()[p.image];
+  let img = p.image && catalogue()[p.image];
+  // Pion de la banque TooManyTokens (licence MIT), affiché directement depuis GitHub, sans import
+  if (!img && p.jeton) img = { image: { url: TMT + encodeURI(p.jeton + ".webp").replace(/\(/g, "%28").replace(/\)/g, "%29"), mime: "image/webp", width: 256, height: 256 }, grid: { dpi: 256 } };
   if (img) {
     const w = img.image.width, h = img.image.height;
     return [buildImage(img.image, { offset: { x: w / 2, y: h / 2 }, dpi: (img.grid && img.grid.dpi) || w }).position(centre).scale({ x: k, y: k })
