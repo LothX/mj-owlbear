@@ -151,7 +151,8 @@ async function appliquer(sit) {
     const soucis = [];
     const etape = async (nom, fn) => { try { await fn(); } catch (e) { soucis.push(nom + " : " + texteErreur(e)); } };
     // Murs et brouillard : refaits à chaque fois, chacun de son côté
-    await etape("murs", async () => { await supprimer(["mur"]); const m = murs(sit.murs, D); if (m.length) await OBR.scene.items.addItems(m); });
+    // Murs de vision : refusés par Owlbear quand une extension les ajoute ; tracés gardés pour Dynamic Fog plus tard
+    if (sit.murs_poser) await etape("murs", async () => { await supprimer(["mur"]); const m = murs(sit.murs, D); if (m.length) await OBR.scene.items.addItems(m); });
     await etape("brouillard", async () => { await supprimer(["brouillard"]); const f = brouillard(sit.brouillard, D); if (f.length) await OBR.scene.items.addItems(f); });
     // Pions du MJ (ennemis, PNJ) : recréés à chaque lecture
     await etape("pions", async () => {
