@@ -196,7 +196,7 @@ async function lire(forcer) {
 
 // ---------- bibliothèque ----------
 export async function cataloguer() {
-  const choix = await OBR.assets.downloadImages(true, "", "MAP");
+  const choix = await OBR.assets.downloadImages(true, undefined, "MAP");
   if (!choix || !choix.length) return 0;
   const cat = catalogue();
   for (const c of choix) cat[c.name] = { image: c.image, grid: c.grid };

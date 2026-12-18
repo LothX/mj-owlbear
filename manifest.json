@@ -1,14 +1,14 @@
 {
   "name": "MJ — Table de jeu",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "manifest_version": 1,
   "description": "Le MJ pose la situation (carte, murs, brouillard, pions) écrite dans le dépôt privé.",
   "author": "LothX",
-  "background_url": "https://lothx.github.io/mj-owlbear/fond.html?v=0.3.2",
+  "background_url": "https://lothx.github.io/mj-owlbear/fond.html?v=0.3.3",
   "action": {
     "title": "MJ — Table de jeu",
     "icon": "https://lothx.github.io/mj-owlbear/icone.svg",
-    "popover": "https://lothx.github.io/mj-owlbear/index.html?v=0.3.2",
+    "popover": "https://lothx.github.io/mj-owlbear/index.html?v=0.3.3",
     "height": 380,
     "width": 380
   }
