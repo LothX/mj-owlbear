@@ -148,28 +148,18 @@ async function appliquer(sit) {
       const h = []; (sit.heros || []).forEach((x) => h.push(...pion({ camp: "heros", ...x }, D, "heros")));
       if (h.length) await OBR.scene.items.addItems(h);
     }
-    // Murs et brouillard : refaits à chaque fois (le MJ en donne toujours la liste complète)
-    await supprimer(["mur", "brouillard"]);
-    const mb = [...murs(sit.murs, D), ...brouillard(sit.brouillard, D)];
-    if (mb.length) await OBR.scene.items.addItems(mb);
-    // Pions du MJ (ennemis, PNJ) : déplacés s'ils existent, créés sinon, retirés s'ils ne sont plus listés
-    const voulus = new Map((sit.pions || []).map((p) => [p.id || p.nom, p]));
-    const existants = await OBR.scene.items.getItems((x) => x.metadata && (x.metadata[TAG] === "pion" || x.metadata[TAG] === "pion-nom"));
-    const aRetirer = existants.filter((x) => !voulus.has(x.metadata[TAG + "/id"])).map((x) => x.id);
-    if (aRetirer.length) await OBR.scene.items.deleteItems(aRetirer);
-    const ronds = existants.filter((x) => x.metadata[TAG] === "pion" && voulus.has(x.metadata[TAG + "/id"]));
-    const noms = existants.filter((x) => x.metadata[TAG] === "pion-nom" && voulus.has(x.metadata[TAG + "/id"]));
-    if (ronds.length) await OBR.scene.items.updateItems(ronds, (bs) => {
-      for (const b of bs) { const p = voulus.get(b.metadata[TAG + "/id"]), c = posPion(p); if (!c) continue;
-        b.position = { x: (c.x + 0.5) * D, y: (c.y + 0.5) * D }; b.visible = !p.cache; }
+    const soucis = [];
+    const etape = async (nom, fn) => { try { await fn(); } catch (e) { soucis.push(nom + " : " + texteErreur(e)); } };
+    // Murs et brouillard : refaits à chaque fois, chacun de son côté
+    await etape("murs", async () => { await supprimer(["mur"]); const m = murs(sit.murs, D); if (m.length) await OBR.scene.items.addItems(m); });
+    await etape("brouillard", async () => { await supprimer(["brouillard"]); const f = brouillard(sit.brouillard, D); if (f.length) await OBR.scene.items.addItems(f); });
+    // Pions du MJ (ennemis, PNJ) : recréés à chaque lecture
+    await etape("pions", async () => {
+      await supprimer(["pion", "pion-nom"]);
+      const n = []; (sit.pions || []).forEach((p) => n.push(...pion(p, D, "pion")));
+      if (n.length) await OBR.scene.items.addItems(n);
     });
-    if (noms.length) await OBR.scene.items.updateItems(noms, (bs) => {
-      for (const b of bs) { const p = voulus.get(b.metadata[TAG + "/id"]), c = posPion(p); if (!c) continue;
-        b.position = { x: (c.x + 0.5) * D, y: (c.y + 0.5) * D + D * 0.45 * (p.taille || 1) }; b.visible = !p.cache; }
-    });
-    const deja = new Set(ronds.map((x) => x.metadata[TAG + "/id"]));
-    const nouveaux = []; for (const [id, p] of voulus) if (!deja.has(id)) nouveaux.push(...pion(p, D, "pion"));
-    if (nouveaux.length) await OBR.scene.items.addItems(nouveaux);
+    if (soucis.length) { await dire("Situation posée en partie. Problèmes : " + soucis.join(" | ")); return; }
     await dire("Situation posée : « " + (sit.titre || lieu || "sans titre") + " »" + (nouveauLieu ? " (nouveau lieu)" : "") + ".");
   } catch (e) {
     await dire("Erreur en posant la situation : " + texteErreur(e));
