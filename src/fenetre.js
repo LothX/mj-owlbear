@@ -34,7 +34,7 @@ OBR.onReady(async () => {
   };
   $("importer").onclick = async () => {
     $("etat").textContent = "Import des cartes du dépôt…";
-    try { const n = await importerDepot(); $("etat").textContent = n ? n + " carte(s) importée(s). Clique ensuite « Cataloguer la bibliothèque »." : "Rien de nouveau à importer."; }
+    try { const r = await importerDepot(); $("etat").textContent = r.n ? r.n + " image(s) du dossier " + r.dossier + " envoyée(s). Reclique « Importer » jusqu'à « Rien de nouveau », puis « Cataloguer la bibliothèque »." : "Rien de nouveau à importer. Clique « Cataloguer la bibliothèque » si ce n'est pas fait."; }
     catch (e) { $("etat").textContent = "Import : " + texteErreur(e); }
   };
   $("copier").onclick = async () => { try { await navigator.clipboard.writeText($("liste").value); $("etat").textContent = "Liste copiée."; } catch (e) { $("liste").select(); } };

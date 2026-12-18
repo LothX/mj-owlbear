@@ -277,9 +277,10 @@ export async function importerDepot() {
       const fichier = new File([await rb.arrayBuffer()], f.name, { type });
       envois.push(buildImageUpload(fichier).name(nom).dpi((reglages[nom] && reglages[nom].dpi) || dpiDefaut).build());
     }
-    if (envois.length) { await OBR.assets.uploadImages(envois, sorte); total += envois.length; }
+    // Un seul lot par clic : une deuxième fenêtre de confirmation remplacerait la première
+    if (envois.length) { await OBR.assets.uploadImages(envois, sorte); return { n: envois.length, dossier }; }
   }
-  return total;
+  return { n: 0 };
 }
 
 // ---------- démarrage ----------
