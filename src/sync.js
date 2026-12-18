@@ -2,7 +2,7 @@
 // Tourne chez le compte MJ (rôle GM). Lit situation.json dans le dépôt PRIVÉ (clé GitHub en lecture seule,
 // gardée dans ce navigateur seulement) et met la scène en accord : carte du catalogue ou plan dessiné,
 // murs, brouillard par zones, pions des ennemis et PNJ. Les pions des héros ne sont posés qu'au changement de lieu.
-import OBR, { buildShape, buildCurve, buildWall, buildText, buildLabel, buildImage, buildImageUpload } from "@owlbear-rodeo/sdk";
+import OBR, { buildLine, buildShape, buildCurve, buildWall, buildText, buildLabel, buildImage, buildImageUpload } from "@owlbear-rodeo/sdk";
 
 export const CANAL = "fr.mj-table/canal";
 const TAG = "fr.mj-table/objet";
@@ -92,10 +92,20 @@ function planDessine(plan, D) {
   return out;
 }
 
-function murs(liste, D) {
-  return (liste || []).map((mu) => buildWall().points(mu.map(([x, y]) => ({ x: x * D, y: y * D }))).blocking(true).doubleSided(true)
-    .layer("FOG").locked(true).name("Mur (vision)").metadata(meta("mur")).build());
+// Murs : traits sur le calque du brouillard, que l'extension Dynamic Fog transforme en murs de vision
+async function murs(liste, D) {
+  let couleur = "#222222", epaisseur = 8;
+  try { couleur = await OBR.scene.fog.getColor(); epaisseur = await OBR.scene.fog.getStrokeWidth(); } catch (e) { /* défauts */ }
+  const out = [];
+  (liste || []).forEach((mu) => { for (let i = 0; i + 1 < mu.length; i++) {
+    const a = { x: mu[i][0] * D, y: mu[i][1] * D }, b = { x: mu[i + 1][0] * D, y: mu[i + 1][1] * D };
+    out.push(buildLine().position(a).startPosition({ x: 0, y: 0 }).endPosition({ x: b.x - a.x, y: b.y - a.y })
+      .strokeColor(couleur).strokeWidth(epaisseur).layer("FOG").locked(true).name("Mur").metadata(meta("mur")).build());
+  } });
+  return out;
 }
+const LUMIERE = "rodeo.owlbear.dynamic-fog/light";
+function lumiere(h, D) { return { attenuationRadius: (h.vision || 6) * D, sourceRadius: 25, falloff: 0.2 }; }
 
 function brouillard(liste, D) {
   return (liste || []).map((z) => buildShape().shapeType("RECTANGLE").width((z.w || 1) * D).height((z.h || 1) * D).position({ x: z.x * D, y: z.y * D })
@@ -152,13 +162,22 @@ async function appliquer(sit) {
     const etape = async (nom, fn) => { try { await fn(); } catch (e) { soucis.push(nom + " : " + texteErreur(e)); } };
     // Murs et brouillard : refaits à chaque fois, chacun de son côté
     // Murs de vision : refusés par Owlbear quand une extension les ajoute ; tracés gardés pour Dynamic Fog plus tard
-    if (sit.murs_poser) await etape("murs", async () => { await supprimer(["mur"]); const m = murs(sit.murs, D); if (m.length) await OBR.scene.items.addItems(m); });
+    if (sit.murs_poser) await etape("murs", async () => { await supprimer(["mur"]); const m = await murs(sit.murs, D); if (m.length) await OBR.scene.items.addItems(m); });
     await etape("brouillard", async () => { await supprimer(["brouillard"]); const f = brouillard(sit.brouillard, D); if (f.length) await OBR.scene.items.addItems(f); });
     // Pions du MJ (ennemis, PNJ) : recréés à chaque lecture
     await etape("pions", async () => {
       await supprimer(["pion", "pion-nom"]);
       const n = []; (sit.pions || []).forEach((p) => n.push(...pion(p, D, "pion")));
       if (n.length) await OBR.scene.items.addItems(n);
+    });
+    if (sit.vision_dynamique !== undefined) await etape("vision", async () => {
+      await OBR.scene.fog.setFilled(!!sit.vision_dynamique);
+      const parId = new Map((sit.heros || []).map((h) => [h.id || h.nom, h]));
+      const hs = await OBR.scene.items.getItems((x) => x.metadata && x.metadata[TAG] === "heros");
+      if (hs.length) await OBR.scene.items.updateItems(hs, (bs) => { for (const b of bs) {
+        const h = parId.get(b.metadata[TAG + "/id"]) || {};
+        if (sit.vision_dynamique && h.vision !== 0) b.metadata[LUMIERE] = lumiere(h, D); else delete b.metadata[LUMIERE];
+      } });
     });
     if (soucis.length) { await dire("Situation posée en partie. Problèmes : " + soucis.join(" | ")); return; }
     await dire("Situation posée : « " + (sit.titre || lieu || "sans titre") + " »" + (nouveauLieu ? " (nouveau lieu)" : "") + ".");
