@@ -14,6 +14,21 @@ let dernierT = null, occupe = false, etag = null, pause = 0;
 // ---------- utilitaires ----------
 export function jeton() { try { return localStorage.getItem(CLE_JETON) || ""; } catch (e) { return ""; } }
 export function catalogue() { try { return JSON.parse(localStorage.getItem(CLE_CATALOGUE) || "{}"); } catch (e) { return {}; } }
+// Copie du catalogue dans la salle Owlbear (la mémoire de Safari peut être vidée) : {nom: [url, mime, largeur, hauteur, dpi]}
+const CLE_SALLE = "fr.mj-table/catalogue";
+export async function sauverCatalogue(cat) {
+  try { localStorage.setItem(CLE_CATALOGUE, JSON.stringify(cat)); } catch (e) { /* rien */ }
+  const c = {}; for (const [n, v] of Object.entries(cat)) c[n] = [v.image.url, v.image.mime, v.image.width, v.image.height, (v.grid && v.grid.dpi) || v.image.width];
+  try { await OBR.room.setMetadata({ [CLE_SALLE]: c }); } catch (e) { /* rien */ }
+}
+export async function restaurerCatalogue() {
+  const local = catalogue(), m = ((await OBR.room.getMetadata()) || {})[CLE_SALLE] || {};
+  let ajout = 0;
+  for (const [n, v] of Object.entries(m)) if (!local[n]) { local[n] = { image: { url: v[0], mime: v[1], width: v[2], height: v[3] }, grid: { dpi: v[4], offset: { x: 0, y: 0 } } }; ajout++; }
+  if (ajout) try { localStorage.setItem(CLE_CATALOGUE, JSON.stringify(local)); } catch (e) { /* rien */ }
+  if (Object.keys(local).length > Object.keys(m).length) await sauverCatalogue(local);
+  return ajout;
+}
 function lieuActuel() { try { return localStorage.getItem(CLE_LIEU) || ""; } catch (e) { return ""; } }
 function noterLieu(l) { try { localStorage.setItem(CLE_LIEU, l || ""); } catch (e) { /* rien */ } }
 export function texteErreur(e) {
@@ -180,6 +195,7 @@ async function supprimer(sortes) {
 async function appliquer(sit) {
   occupe = true;
   try {
+    try { await restaurerCatalogue(); } catch (e) { /* rien */ }
     const D = await OBR.scene.grid.getDpi();
     sit_police = sit.police || 22;
     const lieu = sit.lieu || sit.titre || "";
@@ -210,7 +226,15 @@ async function appliquer(sit) {
     try { const gr = sit.grille || {};
       await OBR.scene.grid.setColor(gr.couleur || "DARK"); await OBR.scene.grid.setOpacity(gr.opacite != null ? gr.opacite : 1);
       await OBR.scene.grid.setLineWidth(gr.epaisseur || 3); await OBR.scene.grid.setLineType(gr.trait || "SOLID"); } catch (e) { /* rien */ }
-    const etape = async (nom, fn) => { try { await fn(); } catch (e) { soucis.push(nom + " : " + texteErreur(e)); } };
+    const etape = async (nom, fn) => {
+      for (let essai = 0; ; essai++) {
+        try { await fn(); return; } catch (e) {
+          const t = texteErreur(e);
+          if (/too many requests/i.test(t) && essai < 4) { await new Promise((r) => setTimeout(r, 1500 * (essai + 1))); continue; }
+          soucis.push(nom + " : " + t); return;
+        }
+      }
+    };
     // Murs et brouillard : refaits à chaque fois, chacun de son côté
     // Murs de vision : refusés par Owlbear quand une extension les ajoute ; tracés gardés pour Dynamic Fog plus tard
     if (sit.murs_poser) await etape("murs", async () => { await supprimer(["mur"]); const m = await murs(sit.murs, D); if (m.length) await OBR.scene.items.addItems(m); });
@@ -271,7 +295,7 @@ export async function cataloguer() {
   if (!choix || !choix.length) return 0;
   const cat = catalogue();
   for (const c of choix) cat[c.name] = { image: c.image, grid: c.grid };
-  localStorage.setItem(CLE_CATALOGUE, JSON.stringify(cat));
+  await sauverCatalogue(cat);
   return choix.length;
 }
 

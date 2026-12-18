@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { demarrer, CANAL, jeton, catalogue, cataloguer, importerDepot, dire, texteErreur, surMessage, relire } from "./sync.js";
+import { demarrer, CANAL, jeton, catalogue, cataloguer, importerDepot, dire, texteErreur, surMessage, relire, restaurerCatalogue } from "./sync.js";
 
 demarrer();
 const $ = (id) => document.getElementById(id);
@@ -18,6 +18,7 @@ OBR.onReady(async () => {
   $("etat").textContent = jeton() ? "Clé enregistrée. En attente de situation.json…" : "Colle la clé GitHub (lecture seule) puis Enregistrer.";
   $("cle").placeholder = jeton() ? "clé enregistrée (masquée)" : "github_pat_…";
   majCatalogue();
+  restaurerCatalogue().then(majCatalogue).catch(() => {});
   OBR.broadcast.onMessage(CANAL, (ev) => { $("etat").textContent = ev.data.texte; });
   surMessage((t) => { $("etat").textContent = t; });
 
