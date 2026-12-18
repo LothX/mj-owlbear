@@ -112,17 +112,59 @@ function brouillard(liste, D) {
     .fillColor("#000000").fillOpacity(1).strokeWidth(0).layer("FOG").locked(true).name("Brouillard " + (z.id || "")).metadata(meta("brouillard", z.id)).build());
 }
 
+const INITIATIVE = "rodeo.owlbear.initiative-tracker/metadata";
+const ANNEAU = "rodeo.owlbear.colored-rings/metadata";
+const METEO = "rodeo.owlbear.weather/weather";
+const ETATS = { bleu: "#1a6aff", orange: "#ff7433", rouge: "#ff4d4d", jaune: "#ffd433", brun: "#B07126", violet: "#884dff",
+  vert: "#85ff66", foret: "#519E00", rose: "#eb8aff", cyan: "#44e0f1", noir: "#222222", blanc: "#ffffff" };
+
 function pion(p, D, sorte) {
   const c = posPion(p); if (!c) return [];
   const centre = { x: (c.x + 0.5) * D, y: (c.y + 0.5) * D }, id = p.id || p.nom, k = p.taille || 1;
+  const img = p.image && catalogue()[p.image];
+  if (img) {
+    const w = img.image.width, h = img.image.height;
+    return [buildImage(img.image, { offset: { x: w / 2, y: h / 2 }, dpi: (img.grid && img.grid.dpi) || w }).position(centre).scale({ x: k, y: k })
+      .layer("CHARACTER").textItemType("LABEL").plainText(p.nom || id).visible(!p.cache).name(p.nom || id).metadata(meta(sorte, id)).build()];
+  }
   const rond = buildShape().shapeType("CIRCLE").width(D * 0.8 * k).height(D * 0.8 * k).position(centre)
     .fillColor(p.couleur || CAMPS[p.camp] || CAMPS.inconnu).strokeColor("#f2e6c8").strokeWidth(4).layer("CHARACTER")
     .visible(!p.cache).name(p.nom || id).metadata(meta(sorte, id)).build();
-  // Le nom est attaché au pion : il le suit quand on le déplace
   const nom = buildLabel().plainText(p.nom || id).position({ x: centre.x, y: centre.y + D * 0.45 * k }).fontSize(Math.max(12, D * 0.15))
     .backgroundColor("#000000").backgroundOpacity(0.6).fillColor("#f2e6c8").pointerHeight(0).layer("TEXT").locked(true).disableHit(true)
     .attachedTo(rond.id).visible(!p.cache).name("Nom " + (p.nom || id)).metadata(meta(sorte + "-nom", id)).build();
   return [rond, nom];
+}
+
+// Après la pose : initiative, lumière, anneaux d'état (héros et pions du MJ), météo sur la carte
+async function habiller(sit, D) {
+  const fiches = new Map();
+  (sit.heros || []).forEach((h) => fiches.set("heros/" + (h.id || h.nom), { ...h, estHeros: true }));
+  (sit.pions || []).forEach((p) => fiches.set("pion/" + (p.id || p.nom), p));
+  const init = sit.initiative || {};
+  const items = await OBR.scene.items.getItems((x) => x.metadata && (x.metadata[TAG] === "heros" || x.metadata[TAG] === "pion"));
+  if (items.length) await OBR.scene.items.updateItems(items, (bs) => { for (const b of bs) {
+    const id = b.metadata[TAG + "/id"], f = fiches.get(b.metadata[TAG] + "/" + id) || {};
+    if (init[id] != null) b.metadata[INITIATIVE] = { count: String(init[id]), active: sit.tour === id }; else delete b.metadata[INITIATIVE];
+    if (sit.vision_dynamique && f.estHeros && f.vision !== 0) b.metadata[LUMIERE] = lumiere(f, D);
+    else if (f.estHeros) delete b.metadata[LUMIERE];
+  } });
+  await supprimer(["anneau"]);
+  const anneaux = [];
+  for (const it of items) {
+    const f = fiches.get(it.metadata[TAG] + "/" + it.metadata[TAG + "/id"]) || {};
+    (f.etats || []).forEach((e, i) => {
+      const k = (f.taille || 1) * (1 - i * 0.1);
+      anneaux.push(buildShape().shapeType("CIRCLE").width(D).height(D).scale({ x: k, y: k }).position(it.position).fillOpacity(0)
+        .strokeColor(ETATS[e] || e).strokeOpacity(1).strokeWidth(5).attachedTo(it.id).locked(true).visible(it.visible)
+        .name("Status Ring").metadata({ ...meta("anneau", it.metadata[TAG + "/id"]), [ANNEAU]: { enabled: true } }).build());
+    });
+  }
+  if (anneaux.length) await OBR.scene.items.addItems(anneaux);
+  const cartes = await OBR.scene.items.getItems((x) => x.metadata && x.metadata[TAG] === "carte" && x.layer === "MAP");
+  if (cartes.length) await OBR.scene.items.updateItems([cartes[0]], (bs) => { for (const b of bs) {
+    if (sit.meteo) b.metadata[METEO] = sit.meteo; else delete b.metadata[METEO];
+  } });
 }
 
 // ---------- application d'une situation ----------
@@ -139,7 +181,7 @@ async function appliquer(sit) {
     const nouveauLieu = lieu !== lieuActuel();
     if (nouveauLieu) {
       // Tout effacer (y compris les objets de l'essai précédent), poser la carte ou le plan, puis les héros à leur case de départ
-      await supprimer(["carte", "mur", "brouillard", "pion", "pion-nom", "heros", "heros-nom", "objet", true]);
+      await supprimer(["carte", "mur", "brouillard", "pion", "pion-nom", "heros", "heros-nom", "objet", "anneau", true]);
       const objets = [];
       const im = sit.carte ? plaqueCarte(sit) : null;
       if (im) objets.push(im);
@@ -170,15 +212,8 @@ async function appliquer(sit) {
       const n = []; (sit.pions || []).forEach((p) => n.push(...pion(p, D, "pion")));
       if (n.length) await OBR.scene.items.addItems(n);
     });
-    if (sit.vision_dynamique !== undefined) await etape("vision", async () => {
-      await OBR.scene.fog.setFilled(!!sit.vision_dynamique);
-      const parId = new Map((sit.heros || []).map((h) => [h.id || h.nom, h]));
-      const hs = await OBR.scene.items.getItems((x) => x.metadata && x.metadata[TAG] === "heros");
-      if (hs.length) await OBR.scene.items.updateItems(hs, (bs) => { for (const b of bs) {
-        const h = parId.get(b.metadata[TAG + "/id"]) || {};
-        if (sit.vision_dynamique && h.vision !== 0) b.metadata[LUMIERE] = lumiere(h, D); else delete b.metadata[LUMIERE];
-      } });
-    });
+    if (sit.vision_dynamique !== undefined) await etape("vision", async () => { await OBR.scene.fog.setFilled(!!sit.vision_dynamique); });
+    await etape("habillage", async () => { await habiller(sit, D); });
     if (soucis.length) { await dire("Situation posée en partie. Problèmes : " + soucis.join(" | ")); return; }
     await dire("Situation posée : « " + (sit.titre || lieu || "sans titre") + " »" + (nouveauLieu ? " (nouveau lieu)" : "") + ".");
   } catch (e) {
@@ -214,7 +249,7 @@ export async function relire() { noterLieu(""); dernierT = null; await lire(true
 
 // ---------- bibliothèque ----------
 export async function cataloguer() {
-  const choix = await OBR.assets.downloadImages(true, undefined, "MAP");
+  const choix = await OBR.assets.downloadImages(true, undefined);
   if (!choix || !choix.length) return 0;
   const cat = catalogue();
   for (const c of choix) cat[c.name] = { image: c.image, grid: c.grid };
@@ -223,24 +258,28 @@ export async function cataloguer() {
 }
 
 export async function importerDepot() {
-  // Importe dans la bibliothèque les images du dossier cartes/ du dépôt privé qui ne sont pas encore au catalogue.
-  const r = await api("cartes"); if (!r.ok) throw new Error("dossier cartes/ illisible (" + r.status + ")");
-  const liste = (await r.json()).filter((f) => /\.(jpe?g|png|webp)$/i.test(f.name));
-  let reglages = {};
-  try { const rr = await api("cartes/reglages.json"); if (rr.ok) reglages = JSON.parse(decode64((await rr.json()).content)); } catch (e) { /* facultatif */ }
-  const cat = catalogue(), envois = [];
-  for (const f of liste) {
-    const nom = f.name.replace(/\.[^.]+$/, "");
-    if (cat[nom]) continue;
-    const rb = await api("cartes/" + encodeURIComponent(f.name), { Accept: "application/vnd.github.raw" });
-    if (!rb.ok) continue;
-    const ext = f.name.split(".").pop().toLowerCase();
-    const type = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
-    const fichier = new File([await rb.arrayBuffer()], f.name, { type });
-    envois.push(buildImageUpload(fichier).name(nom).dpi((reglages[nom] && reglages[nom].dpi) || 72).build());
+  // Importe dans la bibliothèque les images des dossiers cartes/ (MAP) et pions/ (CHARACTER) du dépôt privé absentes du catalogue.
+  const cat = catalogue(); let total = 0;
+  for (const [dossier, sorte, dpiDefaut] of [["cartes", "MAP", 72], ["pions", "CHARACTER", 256]]) {
+    const r = await api(dossier); if (r.status === 404) continue;
+    if (!r.ok) throw new Error("dossier " + dossier + "/ illisible (" + r.status + ")");
+    const liste = (await r.json()).filter((f) => /\.(jpe?g|png|webp)$/i.test(f.name));
+    let reglages = {};
+    try { const rr = await api(dossier + "/reglages.json"); if (rr.ok) reglages = JSON.parse(decode64((await rr.json()).content)); } catch (e) { /* facultatif */ }
+    const envois = [];
+    for (const f of liste) {
+      const nom = f.name.replace(/\.[^.]+$/, "");
+      if (cat[nom]) continue;
+      const rb = await api(dossier + "/" + encodeURIComponent(f.name), { Accept: "application/vnd.github.raw" });
+      if (!rb.ok) continue;
+      const ext = f.name.split(".").pop().toLowerCase();
+      const type = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+      const fichier = new File([await rb.arrayBuffer()], f.name, { type });
+      envois.push(buildImageUpload(fichier).name(nom).dpi((reglages[nom] && reglages[nom].dpi) || dpiDefaut).build());
+    }
+    if (envois.length) { await OBR.assets.uploadImages(envois, sorte); total += envois.length; }
   }
-  if (envois.length) await OBR.assets.uploadImages(envois, "MAP");
-  return envois.length;
+  return total;
 }
 
 // ---------- démarrage ----------
