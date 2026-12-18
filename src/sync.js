@@ -23,7 +23,10 @@ export function texteErreur(e) {
   if (e.error) return texteErreur(e.error);
   try { return JSON.stringify(e); } catch (x) { return String(e); }
 }
+const ecouteurs = new Set();
+export function surMessage(fn) { ecouteurs.add(fn); }
 export async function dire(texte) {
+  for (const fn of ecouteurs) { try { fn(texte); } catch (e) { /* rien */ } }
   try { await OBR.broadcast.sendMessage(CANAL, { texte, t: Date.now() }, { destination: "LOCAL" }); } catch (e) { /* rien */ }
 }
 function decode64(b64) {
@@ -174,25 +177,30 @@ async function appliquer(sit) {
 }
 
 async function lire(forcer) {
-  if (occupe || !jeton() || Date.now() < pause) return;
-  if (!(await OBR.scene.isReady())) return;
+  if (occupe) { if (forcer) await dire("Déjà en train de poser une situation…"); return; }
+  if (!jeton()) { if (forcer) await dire("Pas de clé enregistrée : colle-la puis Enregistrer."); return; }
+  if (!forcer && Date.now() < pause) return;
+  if (!(await OBR.scene.isReady())) { if (forcer) await dire("Aucune scène ouverte : ouvre ou crée une scène dans la salle."); return; }
   let sit;
   try {
+    if (forcer) await dire("Lecture de situation.json…");
     const r = await api("situation.json", etag && !forcer ? { "If-None-Match": etag } : {});
     if (r.status === 304) return;
-    if (r.status === 401 || r.status === 404) { pause = Date.now() + 30000;
-      await dire(r.status === 401 ? "Clé GitHub refusée : vérifie-la." : "situation.json introuvable dans le dépôt privé (ou clé sans accès à ce dépôt)."); return; }
-    if (r.status === 403 || r.status === 429) { pause = Date.now() + 60000; await dire("GitHub demande une pause d'une minute."); return; }
-    if (!r.ok) return;
+    if (r.status === 401) { pause = Date.now() + 30000; await dire("Clé GitHub refusée (401) : vérifie-la ou recolle-la."); return; }
+    if (r.status === 404) { pause = Date.now() + 30000; await dire("situation.json introuvable (404) : la clé n'a peut-être pas accès au dépôt mj-owlbear-donnees."); return; }
+    if (r.status === 403 || r.status === 429) { pause = Date.now() + 60000; await dire("GitHub refuse pour l'instant (" + r.status + ") : nouvelle tentative dans une minute."); return; }
+    if (!r.ok) { await dire("Lecture GitHub : erreur " + r.status + "."); return; }
     etag = r.headers.get("ETag");
     sit = JSON.parse(decode64((await r.json()).content));
-  } catch (e) { return; }
+  } catch (e) { await dire("Lecture GitHub impossible : " + texteErreur(e)); return; }
   if (!sit) return;
   const t = sit.t || JSON.stringify(sit).length;
   if (!forcer && t === dernierT) return;
   dernierT = t;
   await appliquer(sit);
 }
+
+export async function relire() { noterLieu(""); dernierT = null; await lire(true); }
 
 // ---------- bibliothèque ----------
 export async function cataloguer() {

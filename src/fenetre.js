@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { demarrer, CANAL, jeton, catalogue, cataloguer, importerDepot, dire, texteErreur } from "./sync.js";
+import { demarrer, CANAL, jeton, catalogue, cataloguer, importerDepot, dire, texteErreur, surMessage, relire } from "./sync.js";
 
 demarrer();
 const $ = (id) => document.getElementById(id);
@@ -19,14 +19,15 @@ OBR.onReady(async () => {
   $("cle").placeholder = jeton() ? "clé enregistrée (masquée)" : "github_pat_…";
   majCatalogue();
   OBR.broadcast.onMessage(CANAL, (ev) => { $("etat").textContent = ev.data.texte; });
+  surMessage((t) => { $("etat").textContent = t; });
 
   $("garder").onclick = () => {
     const v = $("cle").value.trim(); if (!v) return;
     localStorage.setItem("mj-table/jeton", v); $("cle").value = ""; $("cle").placeholder = "clé enregistrée (masquée)";
     $("etat").textContent = "Clé enregistrée dans ce navigateur. Lecture de situation.json…";
-    OBR.broadcast.sendMessage(CANAL + "/forcer", {}, { destination: "LOCAL" });
+    relire();
   };
-  $("redessiner").onclick = () => OBR.broadcast.sendMessage(CANAL + "/forcer", {}, { destination: "LOCAL" });
+  $("redessiner").onclick = () => relire();
   $("cataloguer").onclick = async () => {
     try { const n = await cataloguer(); majCatalogue(); $("etat").textContent = n + " carte(s) ajoutée(s) au catalogue."; }
     catch (e) { $("etat").textContent = "Catalogue : " + texteErreur(e); }
