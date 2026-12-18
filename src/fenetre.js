@@ -1,13 +1,40 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { demarrer, CANAL } from "./sync.js";
+import { demarrer, CANAL, jeton, catalogue, cataloguer, importerDepot, dire } from "./sync.js";
+
 demarrer();
-const etat = document.getElementById("etat");
-const bouton = document.getElementById("forcer");
+const $ = (id) => document.getElementById(id);
+
+function majCatalogue() {
+  const noms = Object.keys(catalogue()).sort();
+  $("cat").textContent = noms.length ? noms.length + " carte(s) au catalogue" : "Catalogue vide";
+  $("liste").value = noms.join("\n");
+}
+
 OBR.onReady(async () => {
-  const role = await OBR.player.getRole();
-  if (role !== "GM") { etat.textContent = "Seul le MJ pilote cette extension."; bouton.disabled = true; return; }
-  etat.textContent = "En attente de plan.json…";
-  OBR.broadcast.onMessage(CANAL, (ev) => { etat.textContent = ev.data.texte; });
-  bouton.onclick = () => OBR.broadcast.sendMessage(CANAL + "/forcer", {}, { destination: "LOCAL" });
-  document.getElementById("plan").textContent = "Le plan est lu dans le dépôt GitHub LothX/mj-owlbear (plan.json), toutes les 3 secondes.";
+  if ((await OBR.player.getRole()) !== "GM") {
+    document.body.innerHTML = "<p>Extension du MJ : rien à faire pour les joueurs.</p>";
+    return;
+  }
+  $("etat").textContent = jeton() ? "Clé enregistrée. En attente de situation.json…" : "Colle la clé GitHub (lecture seule) puis Enregistrer.";
+  $("cle").placeholder = jeton() ? "clé enregistrée (masquée)" : "github_pat_…";
+  majCatalogue();
+  OBR.broadcast.onMessage(CANAL, (ev) => { $("etat").textContent = ev.data.texte; });
+
+  $("garder").onclick = () => {
+    const v = $("cle").value.trim(); if (!v) return;
+    localStorage.setItem("mj-table/jeton", v); $("cle").value = ""; $("cle").placeholder = "clé enregistrée (masquée)";
+    $("etat").textContent = "Clé enregistrée dans ce navigateur. Lecture de situation.json…";
+    OBR.broadcast.sendMessage(CANAL + "/forcer", {}, { destination: "LOCAL" });
+  };
+  $("redessiner").onclick = () => OBR.broadcast.sendMessage(CANAL + "/forcer", {}, { destination: "LOCAL" });
+  $("cataloguer").onclick = async () => {
+    try { const n = await cataloguer(); majCatalogue(); $("etat").textContent = n + " carte(s) ajoutée(s) au catalogue."; }
+    catch (e) { $("etat").textContent = "Catalogue : " + (e.message || e); }
+  };
+  $("importer").onclick = async () => {
+    $("etat").textContent = "Import des cartes du dépôt…";
+    try { const n = await importerDepot(); $("etat").textContent = n ? n + " carte(s) importée(s). Clique ensuite « Cataloguer la bibliothèque »." : "Rien de nouveau à importer."; }
+    catch (e) { $("etat").textContent = "Import : " + (e.message || e); }
+  };
+  $("copier").onclick = async () => { try { await navigator.clipboard.writeText($("liste").value); $("etat").textContent = "Liste copiée."; } catch (e) { $("liste").select(); } };
 });

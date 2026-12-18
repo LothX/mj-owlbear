@@ -1,15 +1,15 @@
 {
   "name": "MJ — Table de jeu",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "manifest_version": 1,
-  "description": "Pose dans la scène le plan du lieu écrit par le MJ (plan.json de ce dépôt).",
+  "description": "Le MJ pose la situation (carte, murs, brouillard, pions) écrite dans le dépôt privé.",
   "author": "LothX",
   "background_url": "https://lothx.github.io/mj-owlbear/fond.html",
   "action": {
     "title": "MJ — Table de jeu",
     "icon": "https://lothx.github.io/mj-owlbear/icone.svg",
     "popover": "https://lothx.github.io/mj-owlbear/index.html",
-    "height": 220,
-    "width": 340
+    "height": 380,
+    "width": 380
   }
 }

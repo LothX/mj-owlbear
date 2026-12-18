@@ -1,6 +1,17 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><title>MJ — Table de jeu</title>
-<style>body{margin:0;padding:14px;font:14px/1.4 system-ui,sans-serif;color:#eee;background:transparent}
-h1{font-size:15px;margin:0 0 8px}p{margin:6px 0;color:#ccc}button{margin-top:10px;padding:7px 12px;border-radius:6px;border:0;background:#c9a227;color:#111;font-weight:600;cursor:pointer}button:disabled{opacity:.4}</style></head>
-<body><h1>MJ — Table de jeu</h1><p id="etat">Connexion à Owlbear…</p><p id="plan"></p>
-<button id="forcer">Redessiner le plan maintenant</button>
+<style>
+body{margin:0;padding:12px;font:13px/1.4 system-ui,sans-serif;color:#eee;background:transparent}
+h1{font-size:15px;margin:0 0 6px}p{margin:4px 0;color:#ccc}
+.ligne{display:flex;gap:6px;margin:6px 0}input,textarea{flex:1;background:#222;color:#eee;border:1px solid #555;border-radius:5px;padding:5px;font:12px system-ui}
+textarea{width:100%;box-sizing:border-box;height:70px;margin-top:4px}
+button{padding:6px 9px;border-radius:5px;border:0;background:#c9a227;color:#111;font-weight:600;cursor:pointer}
+button.b2{background:#3a3a3a;color:#eee}
+#etat{color:#f2e6c8;min-height:2.8em}
+</style></head>
+<body><h1>MJ — Table de jeu</h1>
+<p id="etat">Connexion à Owlbear…</p>
+<div class="ligne"><input id="cle" type="password" autocomplete="off"><button id="garder">Enregistrer</button></div>
+<div class="ligne"><button id="redessiner">Relire la situation</button><button id="cataloguer" class="b2">Cataloguer la bibliothèque</button></div>
+<div class="ligne"><button id="importer" class="b2">Importer les cartes du dépôt</button><button id="copier" class="b2">Copier la liste</button></div>
+<p id="cat"></p><textarea id="liste" readonly></textarea>
 <script type="module" src="fenetre.js"></script></body></html>
