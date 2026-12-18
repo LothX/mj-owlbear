@@ -1,6 +1,6 @@
 {
   "name": "MJ — Table de jeu",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "manifest_version": 1,
   "description": "Le MJ pose la situation (carte, murs, brouillard, pions) écrite dans le dépôt privé.",
   "author": "LothX",

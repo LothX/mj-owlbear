@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { demarrer, CANAL, jeton, catalogue, cataloguer, importerDepot, dire } from "./sync.js";
+import { demarrer, CANAL, jeton, catalogue, cataloguer, importerDepot, dire, texteErreur } from "./sync.js";
 
 demarrer();
 const $ = (id) => document.getElementById(id);
@@ -29,12 +29,12 @@ OBR.onReady(async () => {
   $("redessiner").onclick = () => OBR.broadcast.sendMessage(CANAL + "/forcer", {}, { destination: "LOCAL" });
   $("cataloguer").onclick = async () => {
     try { const n = await cataloguer(); majCatalogue(); $("etat").textContent = n + " carte(s) ajoutée(s) au catalogue."; }
-    catch (e) { $("etat").textContent = "Catalogue : " + (e.message || e); }
+    catch (e) { $("etat").textContent = "Catalogue : " + texteErreur(e); }
   };
   $("importer").onclick = async () => {
     $("etat").textContent = "Import des cartes du dépôt…";
     try { const n = await importerDepot(); $("etat").textContent = n ? n + " carte(s) importée(s). Clique ensuite « Cataloguer la bibliothèque »." : "Rien de nouveau à importer."; }
-    catch (e) { $("etat").textContent = "Import : " + (e.message || e); }
+    catch (e) { $("etat").textContent = "Import : " + texteErreur(e); }
   };
   $("copier").onclick = async () => { try { await navigator.clipboard.writeText($("liste").value); $("etat").textContent = "Liste copiée."; } catch (e) { $("liste").select(); } };
 });

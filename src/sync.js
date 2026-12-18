@@ -16,6 +16,13 @@ export function jeton() { try { return localStorage.getItem(CLE_JETON) || ""; } 
 export function catalogue() { try { return JSON.parse(localStorage.getItem(CLE_CATALOGUE) || "{}"); } catch (e) { return {}; } }
 function lieuActuel() { try { return localStorage.getItem(CLE_LIEU) || ""; } catch (e) { return ""; } }
 function noterLieu(l) { try { localStorage.setItem(CLE_LIEU, l || ""); } catch (e) { /* rien */ } }
+export function texteErreur(e) {
+  if (!e) return "inconnue";
+  if (typeof e === "string") return e;
+  if (e.message) return e.message;
+  if (e.error) return texteErreur(e.error);
+  try { return JSON.stringify(e); } catch (x) { return String(e); }
+}
 export async function dire(texte) {
   try { await OBR.broadcast.sendMessage(CANAL, { texte, t: Date.now() }, { destination: "LOCAL" }); } catch (e) { /* rien */ }
 }
@@ -162,7 +169,7 @@ async function appliquer(sit) {
     if (nouveaux.length) await OBR.scene.items.addItems(nouveaux);
     await dire("Situation posée : « " + (sit.titre || lieu || "sans titre") + " »" + (nouveauLieu ? " (nouveau lieu)" : "") + ".");
   } catch (e) {
-    await dire("Erreur en posant la situation : " + (e && e.message ? e.message : e));
+    await dire("Erreur en posant la situation : " + texteErreur(e));
   } finally { occupe = false; }
 }
 
@@ -209,8 +216,10 @@ export async function importerDepot() {
     if (cat[nom]) continue;
     const rb = await api("cartes/" + encodeURIComponent(f.name), { Accept: "application/vnd.github.raw" });
     if (!rb.ok) continue;
-    const blob = await rb.blob();
-    envois.push(buildImageUpload(blob).name(nom).dpi((reglages[nom] && reglages[nom].dpi) || 72).build());
+    const ext = f.name.split(".").pop().toLowerCase();
+    const type = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+    const fichier = new File([await rb.arrayBuffer()], f.name, { type });
+    envois.push(buildImageUpload(fichier).name(nom).dpi((reglages[nom] && reglages[nom].dpi) || 72).build());
   }
   if (envois.length) await OBR.assets.uploadImages(envois, "MAP");
   return envois.length;
