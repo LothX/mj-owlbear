@@ -186,7 +186,7 @@ async function appliquer(sit) {
     const nouveauLieu = lieu !== lieuActuel();
     if (nouveauLieu) {
       // Tout effacer (y compris les objets de l'essai précédent), poser la carte ou le plan, puis les héros à leur case de départ
-      await supprimer(["carte", "mur", "brouillard", "pion", "pion-nom", "heros", "heros-nom", "objet", "anneau", true]);
+      await supprimer(["carte", "mur", "brouillard", "pion", "pion-nom", "heros", "heros-nom", "objet", "anneau", "lumiere", true]);
       const objets = [];
       const im = sit.carte ? plaqueCarte(sit) : null;
       if (im) objets.push(im);
@@ -223,6 +223,15 @@ async function appliquer(sit) {
     });
     if (sit.vision_dynamique !== undefined) await etape("vision", async () => { await OBR.scene.fog.setFilled(!!sit.vision_dynamique); });
     await etape("habillage", async () => { await habiller(sit, D); });
+    // Lumières de décor (lanternes, ciel extérieur) : dévoilent l'extérieur, arrêtées par les murs
+    await etape("lumières", async () => {
+      await supprimer(["lumiere"]);
+      const l = (sit.lumieres || []).map((q, i) => buildShape().shapeType("CIRCLE").width(D * 0.3).height(D * 0.3)
+        .position({ x: q.x * D, y: q.y * D }).fillColor("#f0be5a").fillOpacity(q.visible ? 0.8 : 0).strokeWidth(0)
+        .layer("PROP").locked(true).disableHit(true).name("Lumière " + (q.nom || i))
+        .metadata({ ...meta("lumiere", q.nom || String(i)), [LUMIERE]: { attenuationRadius: (q.rayon || 6) * D, sourceRadius: 25, falloff: 0.2 } }).build());
+      if (l.length) await OBR.scene.items.addItems(l);
+    });
     if (soucis.length) { await dire("Situation posée en partie. Problèmes : " + soucis.join(" | ")); return; }
     await dire("Situation posée : « " + (sit.titre || lieu || "sans titre") + " »" + (nouveauLieu ? " (nouveau lieu)" : "") + ".");
   } catch (e) {
