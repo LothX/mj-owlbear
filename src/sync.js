@@ -208,8 +208,8 @@ async function appliquer(sit) {
     const soucis = [];
     // Grille bien visible : noire par défaut (sit.grille pour changer : couleur DARK/LIGHT/HIGHLIGHT, opacite, epaisseur, trait SOLID/DASHED)
     try { const gr = sit.grille || {};
-      await OBR.scene.grid.setColor(gr.couleur || "DARK"); await OBR.scene.grid.setOpacity(gr.opacite != null ? gr.opacite : 0.9);
-      await OBR.scene.grid.setLineWidth(gr.epaisseur || 2); await OBR.scene.grid.setLineType(gr.trait || "SOLID"); } catch (e) { /* rien */ }
+      await OBR.scene.grid.setColor(gr.couleur || "DARK"); await OBR.scene.grid.setOpacity(gr.opacite != null ? gr.opacite : 1);
+      await OBR.scene.grid.setLineWidth(gr.epaisseur || 3); await OBR.scene.grid.setLineType(gr.trait || "SOLID"); } catch (e) { /* rien */ }
     const etape = async (nom, fn) => { try { await fn(); } catch (e) { soucis.push(nom + " : " + texteErreur(e)); } };
     // Murs et brouillard : refaits à chaque fois, chacun de son côté
     // Murs de vision : refusés par Owlbear quand une extension les ajoute ; tracés gardés pour Dynamic Fog plus tard
