@@ -113,6 +113,7 @@ function brouillard(liste, D) {
 }
 
 const TMT = "https://raw.githubusercontent.com/IsThisMyRealName/too-many-tokens-dnd/8c791a0e75f1a254aea2ee8f7eaaf0515d693138/";
+let sit_police = 22; // taille des noms des pions (défaut d'Owlbear : 16)
 const INITIATIVE = "rodeo.owlbear.initiative-tracker/metadata";
 const ANNEAU = "rodeo.owlbear.colored-rings/metadata";
 const METEO = "rodeo.owlbear.weather/weather";
@@ -128,7 +129,7 @@ function pion(p, D, sorte) {
   if (img) {
     const w = img.image.width, h = img.image.height;
     return [buildImage(img.image, { offset: { x: w / 2, y: h / 2 }, dpi: (img.grid && img.grid.dpi) || w }).position(centre).scale({ x: k, y: k })
-      .layer("CHARACTER").textItemType("LABEL").plainText(p.nom || id).visible(!p.cache).name(p.nom || id).metadata(meta(sorte, id)).build()];
+      .layer("CHARACTER").textItemType("LABEL").plainText(p.nom || id).fontSize(sit_police).fontWeight(600).visible(!p.cache).name(p.nom || id).metadata(meta(sorte, id)).build()];
   }
   const rond = buildShape().shapeType("CIRCLE").width(D * 0.8 * k).height(D * 0.8 * k).position(centre)
     .fillColor(p.couleur || CAMPS[p.camp] || CAMPS.inconnu).strokeColor("#f2e6c8").strokeWidth(4).layer("CHARACTER")
@@ -180,6 +181,7 @@ async function appliquer(sit) {
   occupe = true;
   try {
     const D = await OBR.scene.grid.getDpi();
+    sit_police = sit.police || 22;
     const lieu = sit.lieu || sit.titre || "";
     const nouveauLieu = lieu !== lieuActuel();
     if (nouveauLieu) {
