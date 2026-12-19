@@ -1,2 +1,5 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><title>MJ — Table de jeu (arrière-plan)</title></head>
-<body><script type="module" src="./fond.js?v=0.7.7"></script></body></html>
+<body><script>/* Garde le signal « prêt » d'Owlbear pendant que le code (toujours frais) se charge */
+window.__obrPret=[];window.__obrEcoute=function(e){if(e.data&&e.data.id==="OBR_READY")window.__obrPret.push(e)};window.addEventListener("message",window.__obrEcoute);
+function __charger(f){import("./"+f+"?n="+Date.now()).then(function(){window.removeEventListener("message",window.__obrEcoute);
+window.__obrPret.forEach(function(e){window.dispatchEvent(new MessageEvent("message",{data:e.data,origin:e.origin,source:e.source}))})})}</script><script>__charger("fond.js")</script></body></html>
