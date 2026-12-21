@@ -137,7 +137,7 @@ async function sortsEmbers() {
 }
 
 // s = {id, sort: "fire_bolt", de: "guthlaf", vers: ["rat1", "H7", {cible: "rat2", nombre: 3}], options: {radius: 4}}
-async function lancer(s, D) {
+async function preparer(s, D) {
   const cat = await sortsEmbers(), sp = cat[s.sort];
   if (!sp) throw new Error("sort inconnu d'Embers : " + s.sort);
   const params = {};
@@ -168,9 +168,57 @@ async function lancer(s, D) {
   const liste = [];
   for (const j of jeux) liste.push(...instructions(sp.blueprints, { ...params, ...j, globalTargets: cibles }));
   if (pas > 0) retarder(liste, pas);
+  return liste;
+}
+async function envoyer(nom, liste) {
   const moi = await OBR.player.getId();
-  await OBR.broadcast.sendMessage(EMBERS_CANAL, { instructions: liste, interactions: { ids: [], count: 0 }, spellData: { name: s.sort, caster: moi } }, { destination: "ALL" });
+  await OBR.broadcast.sendMessage(EMBERS_CANAL, { instructions: liste, interactions: { ids: [], count: 0 }, spellData: { name: nom, caster: moi } }, { destination: "ALL" });
+}
+// Animations qui durent et suivent un pion (Marque du chasseur, Bouclier de la foi…) : durée -1 et attachées.
+function durables(liste, out = []) {
+  for (const i of liste || []) {
+    if (i.duration === -1 && i.effectProperties && i.effectProperties.attachedTo) out.push({ ...i, delay: 0, instructions: [] });
+    durables(i.instructions, out);
+  }
+  return out;
+}
+async function lancer(s, D, lieu) {
+  const liste = await preparer(s, D);
+  await envoyer(s.sort, liste);
+  if (durables(liste).length) noterEnCours(s, lieu);
   return liste.length;
+}
+
+// ---------- Sorts en cours (Robin, 21 décembre 2026) ----------
+// Quand fond.js recrée les pions sur la même carte (nouvelle liste « pions »), les animations attachées
+// aux anciens pions disparaissent avec eux. On garde la liste des sorts qui durent et on remet seulement
+// leurs animations durables (sans rejouer l'effet de lancement) sur les nouveaux pions.
+const CLE_EN_COURS = "mj-table/sorts-en-cours";
+function enCours() { try { return JSON.parse(localStorage.getItem(CLE_EN_COURS) || "{}"); } catch (e) { return {}; } }
+function sauverEnCours(o) { try { localStorage.setItem(CLE_EN_COURS, JSON.stringify(o)); } catch (e) { /* rien */ } }
+function noterEnCours(s, lieu) {
+  const o = enCours(); if (o.lieu !== lieu) { o.lieu = lieu; o.liste = []; }
+  o.liste = (o.liste || []).filter((x) => x.s.id !== s.id); o.liste.push({ s, t0: Date.now() }); sauverEnCours(o);
+}
+function oublierEnCours(nom) {
+  const o = enCours(); o.liste = nom === "*" ? [] : (o.liste || []).filter((x) => x.s.sort !== nom); sauverEnCours(o);
+}
+let derniereGarde = 0;
+async function garderEnCours(D, lieu) {
+  if (Date.now() - derniereGarde < 5000) return; derniereGarde = Date.now();
+  const o = enCours(); if (!o.liste || !o.liste.length) return;
+  if (o.lieu !== lieu) { sauverEnCours({ lieu, liste: [] }); return; }
+  const presents = await OBR.scene.items.getItems((x) => x.metadata && x.metadata[EMBERS_EFFET_KEY] !== undefined);
+  const garde = [];
+  for (const e of o.liste) {
+    if (Date.now() - e.t0 < 10000) { garde.push(e); continue; } // laisser Embers poser l'animation d'abord
+    let d;
+    try { d = durables(await preparer(e.s, D)); } catch (x) { await dire(e.s.sort + " n'est plus suivi (" + erreur(x) + ")."); continue; }
+    garde.push(e);
+    const manque = d.filter((i) => !presents.some((p) => p.metadata[EMBERS_EFFET_KEY] === i.id && p.attachedTo === i.effectProperties.attachedTo));
+    if (manque.length) { await envoyer(e.s.sort, manque); await dire(e.s.sort + " toujours actif : remis sur la carte."); }
+  }
+  o.liste = garde; sauverEnCours(o);
 }
 
 // Fin d'un sort qui dure (Marque du chasseur, Enchevêtrement…) : retire ses animations permanentes de la scène.
@@ -178,6 +226,7 @@ async function lancer(s, D) {
 async function finir(nom) {
   const items = await OBR.scene.items.getItems((x) => x.metadata && x.metadata[EMBERS_EFFET_KEY] !== undefined
     && (nom === "*" || (x.metadata[EMBERS_SORT_KEY] && x.metadata[EMBERS_SORT_KEY].name === nom)));
+  oublierEnCours(nom);
   if (items.length) await OBR.scene.items.deleteItems(items.map((x) => x.id));
   return items.length;
 }
@@ -231,7 +280,7 @@ async function lire() {
   const j = await r.json();
   return JSON.parse(decode64(j.content));
 }
-let effetsCourants = [], nbPoses = 0;
+let effetsCourants = [], nbPoses = 0, lieuCourant = null;
 async function tour() {
   if (occupe || !jeton()) return;
   occupe = true;
@@ -244,8 +293,10 @@ async function tour() {
         const n = (await OBR.scene.items.getItems((x) => x.metadata && x.metadata[TAG] === "effet-sort")).length;
         if (n < nbPoses) { const r = await poserEffets(effetsCourants, D); nbPoses = r.n; }
       }
+      if (lieuCourant != null) await garderEnCours(D, lieuCourant);
       return;
     }
+    lieuCourant = sit.lieu || sit.titre || "";
     const effets = Array.isArray(sit.effets) ? sit.effets : [];
     const sig = JSON.stringify([sit.lieu, effets]);
     if (signatureEffets && JSON.parse(signatureEffets)[0] !== sit.lieu) await finir("*"); // nouveau lieu : plus d'anciens sorts
@@ -262,10 +313,11 @@ async function tour() {
       if (s.apres) await new Promise((ok) => setTimeout(ok, s.apres)); // délai en ms, pour enchaîner plusieurs sorts
       try {
         if (s.fin) { const n = await finir(s.fin); await dire("fin de " + s.fin + " (" + n + " animation(s) retirée(s))."); continue; }
-        const n = await lancer(s, D); await dire(s.sort + " lancé (" + n + " animation(s)).");
+        const n = await lancer(s, D, lieuCourant); await dire(s.sort + " lancé (" + n + " animation(s)).");
       }
       catch (x) { await dire("échec de " + (s.sort || s.id) + " : " + erreur(x)); }
     }
+    derniereGarde = Date.now(); // la vérification des sorts en cours attend que fond.js ait reposé les pions
   } catch (x) { await dire(erreur(x)); }
   finally { occupe = false; }
 }
