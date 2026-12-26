@@ -301,11 +301,12 @@ export async function cataloguer() {
 
 export async function importerDepot() {
   // Importe dans la bibliothèque les images des dossiers cartes/ (MAP) et pions/ (CHARACTER) du dépôt privé absentes du catalogue.
+  // Cartes animées (0.11) : .webm et .mp4 sont envoyés comme vidéos ; Owlbear les joue en boucle comme une carte.
   const cat = catalogue(); let total = 0;
   for (const [dossier, sorte, dpiDefaut] of [["cartes", "MAP", 72], ["pions", "CHARACTER", 256]]) {
     const r = await api(dossier); if (r.status === 404) continue;
     if (!r.ok) throw new Error("dossier " + dossier + "/ illisible (" + r.status + ")");
-    const liste = (await r.json()).filter((f) => /\.(jpe?g|png|webp)$/i.test(f.name));
+    const liste = (await r.json()).filter((f) => /\.(jpe?g|png|webp|webm|mp4)$/i.test(f.name));
     let reglages = {};
     try { const rr = await api(dossier + "/reglages.json"); if (rr.ok) reglages = JSON.parse(decode64((await rr.json()).content)); } catch (e) { /* facultatif */ }
     const envois = [];
@@ -315,7 +316,7 @@ export async function importerDepot() {
       const rb = await api(dossier + "/" + encodeURIComponent(f.name), { Accept: "application/vnd.github.raw" });
       if (!rb.ok) continue;
       const ext = f.name.split(".").pop().toLowerCase();
-      const type = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+      const type = { png: "image/png", webp: "image/webp", webm: "video/webm", mp4: "video/mp4" }[ext] || "image/jpeg";
       const fichier = new File([await rb.arrayBuffer()], f.name, { type });
       envois.push(buildImageUpload(fichier).name(nom).dpi((reglages[nom] && reglages[nom].dpi) || dpiDefaut).build());
     }
